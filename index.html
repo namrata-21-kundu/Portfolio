@@ -13,6 +13,7 @@
 
 <body>
     <div class="scroll-progress" aria-hidden="true"><span></span></div>
+    <canvas class="cursor-pattern" aria-hidden="true"></canvas>
 
     <!-- Cyanotype Indigo Art & Ambient Fluid Background -->
     <div class="ambient-bg-wrapper" aria-hidden="true">
@@ -107,7 +108,7 @@
         </header>
 
         <!-- 3. About Me + Education (Combined Section) -->
-        <section id="about" class="portfolio-section reveal-item">
+        <section id="about" class="portfolio-section reveal-item home-transition">
             <div class="section-header">
                 <h2 class="section-title">About Me</h2>
             </div>
@@ -594,6 +595,9 @@
             const navLinks = [...document.querySelectorAll('.nav-link')];
             const revealElements = document.querySelectorAll('.reveal-item');
             const progressBar = document.querySelector('.scroll-progress span');
+            const cursorCanvas = document.querySelector('.cursor-pattern');
+            const homeSection = document.querySelector('#home');
+            const aboutSection = document.querySelector('#about');
             const sections = navLinks
                 .map(link => document.querySelector(link.getAttribute('href')))
                 .filter(Boolean);
@@ -623,11 +627,27 @@
                 const scrollTop = window.scrollY;
                 const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
                 const progress = maxScroll > 0 ? (scrollTop / maxScroll) * 100 : 0;
+                const homeProgress = homeSection
+                    ? Math.min(1, Math.max(0, scrollTop / (homeSection.offsetHeight * 0.82)))
+                    : 0;
+                const aboutTop = aboutSection?.getBoundingClientRect().top ?? window.innerHeight;
+                const aboutProgress = Math.min(1, Math.max(0,
+                    (window.innerHeight - aboutTop) / (window.innerHeight * 0.72)));
 
                 navbar?.classList.toggle('is-scrolled', scrollTop > 24);
                 if (progressBar) progressBar.style.width = `${Math.min(100, progress)}%`;
+                if (homeSection) {
+                    homeSection.style.setProperty('--hero-opacity', (1 - homeProgress * 0.72).toFixed(3));
+                    homeSection.style.setProperty('--hero-scale', (1 - homeProgress * 0.035).toFixed(3));
+                    homeSection.style.setProperty('--hero-offset', `${(-homeProgress * 70).toFixed(1)}px`);
+                }
+                if (aboutSection) {
+                    aboutSection.style.setProperty('--about-opacity', (0.35 + aboutProgress * 0.65).toFixed(3));
+                    aboutSection.style.setProperty('--about-offset', `${((1 - aboutProgress) * 55).toFixed(1)}px`);
+                    aboutSection.style.setProperty('--about-mask', `${((1 - aboutProgress) * 12).toFixed(1)}%`);
+                }
 
-                let currentSection = sections[0];
+                let currentSection = null;
                 sections.forEach(section => {
                     if (section.getBoundingClientRect().top <= 180) currentSection = section;
                 });
@@ -667,6 +687,93 @@
             revealElements.forEach(el => observer.observe(el));
 
             if (!prefersReducedMotion && hasFinePointer) {
+                const cursorContext = cursorCanvas?.getContext('2d');
+                const cursorPoints = [];
+                let cursorAnimation = null;
+                let canvasWidth = 0;
+                let canvasHeight = 0;
+
+                const resizeCursorCanvas = () => {
+                    if (!cursorCanvas || !cursorContext) return;
+                    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+                    canvasWidth = window.innerWidth;
+                    canvasHeight = window.innerHeight;
+                    cursorCanvas.width = canvasWidth * pixelRatio;
+                    cursorCanvas.height = canvasHeight * pixelRatio;
+                    cursorCanvas.style.width = `${canvasWidth}px`;
+                    cursorCanvas.style.height = `${canvasHeight}px`;
+                    cursorContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+                };
+
+                const drawCursorPattern = () => {
+                    if (!cursorContext) return;
+                    const now = performance.now();
+                    cursorContext.clearRect(0, 0, canvasWidth, canvasHeight);
+                    cursorContext.globalCompositeOperation = 'lighter';
+
+                    for (let i = cursorPoints.length - 1; i >= 0; i -= 1) {
+                        const point = cursorPoints[i];
+                        const age = now - point.birth;
+                        const alpha = Math.max(0, 1 - age / 720);
+
+                        if (alpha <= 0) {
+                            cursorPoints.splice(i, 1);
+                            continue;
+                        }
+
+                        cursorContext.strokeStyle = `rgba(103, 232, 249, ${alpha * 0.48})`;
+                        cursorContext.lineWidth = 1;
+
+                        if (i > 0) {
+                            const previous = cursorPoints[i - 1];
+                            cursorContext.beginPath();
+                            cursorContext.moveTo(previous.x, previous.y);
+                            cursorContext.lineTo(point.x, point.y);
+                            cursorContext.stroke();
+                        }
+
+                        if (i > 7) {
+                            const opposite = cursorPoints[i - 7];
+                            cursorContext.strokeStyle = `rgba(56, 189, 248, ${alpha * 0.22})`;
+                            cursorContext.beginPath();
+                            cursorContext.moveTo(opposite.x, opposite.y);
+                            cursorContext.lineTo(point.x, point.y);
+                            cursorContext.stroke();
+                        }
+
+                        cursorContext.fillStyle = `rgba(125, 211, 252, ${alpha * 0.78})`;
+                        cursorContext.beginPath();
+                        cursorContext.arc(point.x, point.y, 1.4 + alpha * 1.8, 0, Math.PI * 2);
+                        cursorContext.fill();
+                    }
+
+                    cursorContext.globalCompositeOperation = 'source-over';
+                    cursorAnimation = cursorPoints.length ? requestAnimationFrame(drawCursorPattern) : null;
+                };
+
+                window.addEventListener('pointermove', event => {
+                    const lastPoint = cursorPoints[cursorPoints.length - 1];
+                    if (lastPoint) {
+                        const distance = Math.hypot(event.clientX - lastPoint.x, event.clientY - lastPoint.y);
+                        if (distance < 7) return;
+                    }
+
+                    cursorPoints.push({
+                        x: event.clientX,
+                        y: event.clientY,
+                        birth: performance.now()
+                    });
+
+                    if (cursorPoints.length > 48) cursorPoints.shift();
+                    if (!cursorAnimation) cursorAnimation = requestAnimationFrame(drawCursorPattern);
+                }, { passive: true });
+
+                window.addEventListener('pointerleave', () => {
+                    cursorPoints.length = 0;
+                });
+                window.addEventListener('resize', resizeCursorCanvas);
+                resizeCursorCanvas();
+
                 document.querySelectorAll('.project-card').forEach(card => {
                     card.addEventListener('pointermove', event => {
                         const rect = card.getBoundingClientRect();

@@ -102,6 +102,13 @@ body.menu-open {
     box-shadow: 0 0 12px rgba(56, 189, 248, 0.65);
 }
 
+.cursor-pattern {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    pointer-events: none;
+}
+
 /* Selection */
 ::selection {
     background: rgba(56, 189, 248, 0.3);
@@ -410,6 +417,10 @@ body.menu-open {
     flex-direction: column;
     justify-content: center;
     padding: 125px 6% 60px;
+    opacity: var(--hero-opacity, 1);
+    transform: translateY(var(--hero-offset, 0)) scale(var(--hero-scale, 1));
+    transform-origin: center top;
+    will-change: opacity, transform;
 }
 
 .hero-container {
@@ -805,6 +816,13 @@ body.menu-open {
 .js .reveal-item.is-visible {
     opacity: 1;
     transform: translateY(0);
+}
+
+.js .home-transition.is-visible {
+    opacity: var(--about-opacity, 1);
+    transform: translateY(var(--about-offset, 0));
+    clip-path: inset(var(--about-mask, 0) 0 0 round 24px);
+    transition: opacity 0.35s linear, transform 0.35s linear, clip-path 0.35s linear;
 }
 
 .section-header {
@@ -1660,5 +1678,16 @@ body.menu-open {
 
     .project-card {
         transform: none;
+    }
+
+    .hero-section {
+        opacity: 1 !important;
+        transform: none !important;
+    }
+
+    .js .home-transition.is-visible {
+        opacity: 1;
+        transform: none;
+        clip-path: none;
     }
 }
